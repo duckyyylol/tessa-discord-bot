@@ -1,0 +1,22 @@
+{
+  "name": "tessa-discord-bot",
+  "version": "1.0.0",
+  "description": "Discord bot for Tessa_Rae27 on Twitch",
+  "main": "index.js",
+  "scripts": {
+    "test": "nodemon --exec NODE_ENV=development ts-node src/index.ts --ext ts",
+    "build": "mv src/constants.prod.ts src/constants.ts && npx tsc"
+  },
+  "keywords": [],
+  "author": "duckyyylol",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@types/fs-extra": "^11.0.4",
+    "@types/node": "^26.6.12",
+    "discord-component-builder": "^1.2.1",
+    "discord.js": "^14.28.1",
+    "dotenv": "^18.0.10",
+    "fs-extra": "^11.4.1"
+  }
+}

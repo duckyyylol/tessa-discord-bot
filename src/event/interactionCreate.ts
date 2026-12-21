@@ -1,0 +1,123 @@
+import { channelMention, codeBlock, Colors, ComponentType, Events, Interaction, MessageFlagsBitField, roleMention } from "discord.js";
+import DiscordEvent from "../class/DiscordEvent";
+import { commandHandler } from "..";
+import { createCustomId, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent } from "../util";
+import { Components, EmbedContainerBuilder, ModalBuilder } from "discord-component-builder";
+import { ComponentFactory, ContainerFactory } from "../class/ComponentFactory";
+import { constants } from "../constants";
+
+const InteractionCreateEvent: DiscordEvent = {
+  enabled: true,
+  name: "interactionCreate",
+  run: async (client, logger, interaction: Interaction) => {
+    if (interaction.isChatInputCommand()) {
+      const commandName = interaction.commandName;
+      const command = commandHandler.getCommand(commandName);
+      if (command) {
+        await commandHandler.handleCommand(command, interaction);
+      }
+    } else if (interaction.isAutocomplete()) {
+      const commandName = interaction.commandName;
+      const command = commandHandler.getCommand(commandName);
+      if (command) {
+        await commandHandler.handleAutocomplete(command, interaction);
+      }
+    } else if (interaction.isButton()) {
+      const customId = parseCustomId(interaction.customId);
+
+      if(customId.action === "color-role-prompt") {
+        let role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
+
+        const modal = new ModalBuilder("Choose Username Color", createCustomId({interactionId: interaction.id, action: "username-color-modal"}));
+        modal.addColorPicker("color", "Color", "Choose a color for your username!", true, role ? role.colors.primaryColor : null);
+
+        await interaction.showModal(modal.buildModal());
+      }
+
+      if(customId.action === "color-role-view") {
+        const role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
+
+        const container = new ContainerFactory();
+        if(role) container.setAccentColor(role.colors.primaryColor);
+        container.addTextDisplay(role ? `Your current name color is \`#${role.colors.primaryColor.toString(16)}\` [${roleMention(role.id)}]` : `You haven't set a name color yet!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to try it out!` : ""}`)
+        container.addSeparator();
+        container.addActionRow([
+          ComponentFactory.primaryButton("Change Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
+          ComponentFactory.dangerButton("Reset Color", {interactionId: Date.now().toString()+"1", action: "color-role-reset" }, {name: "⚠️"}),
+        ])
+
+        await replyWithComponents(interaction, [container.build()], true);
+      }
+
+      if(customId.action === "color-role-reset") {
+        const role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
+
+        if(!role) return await replyWithContent(interaction, `You haven't set a name color yet!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to try it out!` : ""}`, true);
+
+        try {
+          await role.delete("User reset name color");
+
+          const container = new ContainerFactory();
+          container.addTextDisplay(`### Successfully reset your name color!\n\nYou can set a new one any time from ${channelMention(constants.channels.colors)}, or set a new one now with the button below.`);
+          container.addSeparator();
+          container.addActionRow([
+            ComponentFactory.primaryButton("Set New Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
+          ])
+
+          await replyWithComponents(interaction, [container.build()], true);
+        } catch(e) {
+          await replyWithComponents(interaction, [
+            new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`## An Error Occurred\nSomething went wrong while resetting your name color. Please try again!`).addSeparator().addCollapsible([
+              Components.collapsibleItem("Error Stack [click here]", [
+                Components.textDisplay(codeBlock(e)),
+                Components.textDisplay("-# Please report this error to ducky if it persists."),
+              ])
+            ]).buildContainer()
+          ], true);
+        }
+      }
+    } else if (interaction.isModalSubmit()) {
+      const customId = parseCustomId(interaction.customId);
+
+      if(customId.action === "username-color-modal") {
+        let color = getModalFieldValue(interaction, "color", ComponentType.ColorPicker) as number | null;
+
+        let wasBlack = false;
+        if(color === 0) {
+          color = 0x090909;
+          wasBlack = true;
+        }
+
+        if(color === null) {
+          await replyWithContent(interaction, `Something went wrong :(\n\nPlease try again!`, true);
+        } else {
+          try {
+            let roleExisted = false;
+            const member = interaction.guild.members.cache.get(interaction.user.id);
+            let role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
+            roleExisted = role !== null;
+            role = role ? await role.edit({colors: {primaryColor: color}}) : await interaction.guild.roles.create({name: interaction.user.id, colors: {primaryColor: color}});
+
+            if(role && !member.roles.cache.has(role.id)) await member.roles.add(role.id);
+
+            const container = new ContainerFactory().setAccentColor(color);
+            container.addTextDisplay(`Your new name color is \`#${wasBlack ? "090909" : role.colors.primaryColor.toString(16)}\`! [${roleMention(role.id)}]${wasBlack ? "\n\n-# You chose black, but black is not a valid Discord role color. It was replaced with the next darkest color available." : ""}`)
+
+            await replyWithComponents(interaction, [container.build()], true);
+          } catch(e) {
+            await replyWithComponents(interaction, [
+              new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`## An Error Occurred\nSomething went wrong while updating your name color. Please try again!`).addSeparator().addCollapsible([
+                Components.collapsibleItem("Error Stack [click here]", [
+                  Components.textDisplay(codeBlock(e)),
+                  Components.textDisplay("-# Please report this error to ducky if it persists."),
+                ])
+              ]).buildContainer()
+            ], true);
+          }
+        }
+      }
+    } else logger.log(`Unhandled interaction type:`, interaction.type)
+  }
+}
+
+export default InteractionCreateEvent;
