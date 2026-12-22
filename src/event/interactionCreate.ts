@@ -96,7 +96,7 @@ const InteractionCreateEvent: DiscordEvent = {
             const member = interaction.guild.members.cache.get(interaction.user.id);
             let role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
             roleExisted = role !== null;
-            role = role ? await role.edit({colors: {primaryColor: color}}) : await interaction.guild.roles.create({name: interaction.user.id, colors: {primaryColor: color}});
+            role = role ? await role.edit({colors: {primaryColor: color}}) : await interaction.guild.roles.create({name: interaction.user.id, colors: {primaryColor: color}, permissions: []});
 
             if(role && !member.roles.cache.has(role.id)) await member.roles.add(role.id);
 
