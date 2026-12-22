@@ -6,10 +6,8 @@ import {
   updateReplyWithComponents,
 } from "../util";
 import {
-    ApplicationCommandOptionType,
   ButtonInteraction,
   ComponentType,
-  Events,
   ModalSubmitInteraction,
   roleMention,
   RoleSelectMenuInteraction,
@@ -22,25 +20,6 @@ const TestCommand: DiscordCommand = {
   enabled: env.NODE_ENV === "development",
   name: "test",
   description: "Testing!",
-  options: [
-    {
-      type: ApplicationCommandOptionType.String,
-      autocomplete: true,
-      name: "event",
-      description: "The event to emit",
-      required: true
-    }
-  ],
-  autocomplete: async (client, logger, interaction) => {
-    const focused = interaction.options.getFocused(true);
-
-    if(focused.name === "event") {
-      const events = Object.values(Events);
-      const query = focused.value.toLowerCase().trim();
-
-      await interaction.respond(events.filter(e => query === "" || e.toLowerCase().includes(query)).map(e => ({name: e, value: e})).slice(0,10));
-    }
-  },
   run: async (client, logger, interaction) => {
     function getContainer(disabled: boolean = true) {
       const container = new ContainerFactory();

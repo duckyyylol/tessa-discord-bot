@@ -1,4 +1,4 @@
-import { channelMention, codeBlock, Colors, ComponentType, Events, Interaction, MessageFlagsBitField, roleMention } from "discord.js";
+import { channelMention, codeBlock, Colors, ComponentType, Interaction, roleMention } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { commandHandler } from "..";
 import { createCustomId, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent } from "../util";
