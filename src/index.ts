@@ -1,11 +1,15 @@
 import "dotenv/config";
 import { Env } from "./env";
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, TextChannel } from "discord.js";
 import { Logger } from "./class/Logger";
 import EventHandler from "./handler/EventHandler";
 import CommandHandler from "./handler/CommandHandler";
-import { ensureColorPromptContainer } from "./util";
-
+import { crossPostFromBluesky, ensureColorPromptContainer } from "./util";
+import { isCreate, Jetstream } from "@bsky/jetstream";
+import { app } from "@bsky/sdk/lexicons";
+import { constants } from "./constants";
+import atp from "@atproto/lex";
+import { PasswordSession } from "@atproto/lex-password-session";
 
 export const env = process.env as any as Env;
 export const logger = new Logger();
@@ -16,6 +20,9 @@ export let commandHandler: CommandHandler | null = null;
 const VERBOSE_LOGGERS = env.VERBOSE_LOGGERS === "true";
 
 let client: Client | null = null;
+
+export let bskyClient: atp.Client | null = null;
+const jet = new Jetstream(env.JETSTREAM_URL);
 
 try {
   client = new Client({
@@ -35,20 +42,45 @@ try {
 
 if (client && eventHandler) {
   client.on(Events.ClientReady, async () => {
+    bskyClient = new atp.Client(
+      await PasswordSession.login({
+        service: "https://bsky.social",
+        identifier: env.BSKY_DID,
+        password: env.BSKY_APP_PW,
+      }),
+    );
+
     const loadedEvents = await eventHandler.loadEvents();
     const loadedCommands = await commandHandler.loadCommands();
 
-    logger.log(`Loaded ${loadedEvents.length} event${loadedEvents.length === 1 ? "" : "s"}`)
-    logger.log(`Loaded ${loadedCommands.length} command${loadedCommands.length === 1 ? "" : "s"}`)
+    logger.log(
+      `Loaded ${loadedEvents.length} event${loadedEvents.length === 1 ? "" : "s"}`,
+    );
+    logger.log(
+      `Loaded ${loadedCommands.length} command${loadedCommands.length === 1 ? "" : "s"}`,
+    );
 
     const guilds = await client.guilds.fetch();
 
     await ensureColorPromptContainer(client);
 
+    const rivalsNewsChannel = client.guilds.cache
+      .get(constants.guild)
+      .channels.cache.get(constants.channels.welcome) as TextChannel;
+
     logger.log(
       `[${env.NODE_ENV}] Client Ready: ${client.user.username} (${client.user.id}) [${guilds.size} guild${guilds.size === 1 ? "" : "s"}]`,
     );
 
+    logger.log("Listening for Jetstream (bluesky) events");
+    for await (const event of jet.live({ collections: [app.bsky.feed.post] })) {
+      if (isCreate(event)) {
+        if (event.did === env.RIVALS_BSKY_DID && !event.commit.record?.reply) {
+          await crossPostFromBluesky(rivalsNewsChannel, event.did, event.commit.record, event.commit.rkey);
+          console.log(`Crossposting from bluesky`, event.commit.rkey, event.commit.record.text);
+        }
+      }
+    }
   });
 
   client
