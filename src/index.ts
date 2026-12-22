@@ -66,7 +66,7 @@ if (client && eventHandler) {
 
     const rivalsNewsChannel = client.guilds.cache
       .get(constants.guild)
-      .channels.cache.get(constants.channels.welcome) as TextChannel;
+      .channels.cache.get(constants.channels.rivals_news) as TextChannel;
 
     logger.log(
       `[${env.NODE_ENV}] Client Ready: ${client.user.username} (${client.user.id}) [${guilds.size} guild${guilds.size === 1 ? "" : "s"}]`,
