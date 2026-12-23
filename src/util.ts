@@ -482,7 +482,7 @@ export const crossPostFromBluesky = async (
 
     const url = new URL(uri);
 
-    facetsToReplace.set(stripped, url.hostname.includes("discord") ? url.toString() : `[${stripped}](${url.toString()})`);
+    facetsToReplace.set(stripped, (url.hostname.includes("discord") || stripped.includes("http")) ? url.toString() : `[${stripped}](${url.toString()})`);
   }
 
   /*
