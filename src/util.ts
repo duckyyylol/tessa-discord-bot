@@ -485,6 +485,9 @@ export const crossPostFromBluesky = async (
     facetsToReplace.set(stripped, url.hostname.includes("discord") ? url.toString() : `[${stripped}](${url.toString()})`);
   }
 
+  /*
+  TODO: DISABLED BECAUSE BLUESKY IS WACK
+
   // Replace hashtags
   for (const facet of (post?.facets || []).filter(
     (f) => f?.features[0].$type === "app.bsky.richtext.facet#tag",
@@ -504,6 +507,7 @@ export const crossPostFromBluesky = async (
 
     facetsToReplace.set(stripped, `[${stripped}](${blueskyProfileURL(did)})`);
   }
+  */
 
   for (const toReplace of facetsToReplace) {
     text = text.replace(toReplace[0], toReplace[1]);
