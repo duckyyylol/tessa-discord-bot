@@ -1,0 +1,15 @@
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const guilds = sqliteTable("guilds", {
+  id: text().notNull().primaryKey(),
+});
+
+export const color_claimers = sqliteTable("color_claimers", {
+  user_id: text().notNull().primaryKey(),
+  role_id: text().notNull(),
+  color: integer().notNull()
+});
+
+export const color_whitelist = sqliteTable("color_whitelist", {
+  user_id: text().notNull().primaryKey(),
+})

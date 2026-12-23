@@ -21,6 +21,7 @@ import {
   RepliableInteraction,
   RoleSelectMenuInteraction,
   SendableChannels,
+  SeparatorSpacingSize,
   StringSelectMenuInteraction,
   TextChannel,
   ThumbnailSize,
@@ -30,6 +31,7 @@ import {
 import { constants } from "./constants";
 import { app } from "@bsky/sdk/lexicons";
 import { bskyClient } from ".";
+import { createColorClaim, getColorClaimByUserId, getHowManyClaimedColors } from "./db/colors";
 
 export type CustomId = {
   command?: string;
@@ -318,6 +320,7 @@ export const createButtonCollector = <T extends ButtonInteraction>(
 export const ensureColorPromptContainer = async (
   client: Client,
 ): Promise<void> => {
+  const claims = getHowManyClaimedColors();
   const container = new EmbedContainerBuilder();
   container.addTextDisplay(
     `## Choose your name color!\nUse the buttons below to configure your name color!`,
@@ -370,6 +373,17 @@ export const ensureColorPromptContainer = async (
       ),
     ]),
   ]);
+
+
+  // container.addSeparator(SeparatorSpacingSize.Small, false);
+  container.addSeparator()
+  container.addCollapsible([
+    Components.collapsibleItem(`${claims >= constants.max_claimed_colors ? `All` : `${claims.toLocaleString()}/${constants.max_claimed_colors.toLocaleString()}`} colors claimed [click here]`, [
+      Components.textDisplay(`> Due to Discord role limits, custom colors ${claims >= constants.max_claimed_colors ? "are" : "will be"} limited to the **first ${constants.max_claimed_colors} claims**${claims < constants.max_claimed_colors ? ", so choose your color now to secure your access!" : "."}`),
+      Components.textDisplay(claims >= constants.max_claimed_colors ? `-# 💡 If you believe you should have access to a custom color but you don't, please reach out to Ducky.` : `-# 💡 If you claim a custom color before the ${constants.max_claimed_colors} claim limit is reached, you __**will not lose access**__ once the server's color system changes.`),
+    ])
+  ])
+
 
   const guild = client.guilds.cache.get(constants.guild);
   const channel = guild.channels.cache.get(
@@ -586,3 +600,18 @@ export const crossPostFromBluesky = async (
     console.log(e);
   }
 };
+
+export const updateColorClaimList = async (client: Client) => {
+  const guild = await client.guilds.fetch(constants.guild);
+  const roles = await guild.roles.fetch();
+  const members = (await guild.members.fetch()).filter(m => roles.some(r => r.name === m.id));
+
+  for(const member of members.values()) {
+    if(!getColorClaimByUserId(member.id)) {
+      const role = guild.roles.cache.find(r => r.name === member.id);
+      if(!role) continue;
+
+      createColorClaim({color: role.colors.primaryColor, role_id: role.id, user_id: member.id});
+    }
+  }
+}

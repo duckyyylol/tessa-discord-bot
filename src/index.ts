@@ -4,12 +4,13 @@ import { Client, Events, GatewayIntentBits, TextChannel } from "discord.js";
 import { Logger } from "./class/Logger";
 import EventHandler from "./handler/EventHandler";
 import CommandHandler from "./handler/CommandHandler";
-import { crossPostFromBluesky, ensureColorPromptContainer } from "./util";
+import { crossPostFromBluesky, ensureColorPromptContainer, updateColorClaimList } from "./util";
 import { isCreate, Jetstream } from "@bsky/jetstream";
 import { app } from "@bsky/sdk/lexicons";
 import { constants } from "./constants";
 import atp from "@atproto/lex";
 import { PasswordSession } from "@atproto/lex-password-session";
+import { getHowManyClaimedColors } from "./db/colors";
 
 export const env = process.env as any as Env;
 export const logger = new Logger();
@@ -62,11 +63,20 @@ if (client && eventHandler) {
 
     const guilds = await client.guilds.fetch();
 
+    await updateColorClaimList(client);
     await ensureColorPromptContainer(client);
+
+    setInterval(async () => {
+      await ensureColorPromptContainer(client);
+    },600e3);
 
     const rivalsNewsChannel = client.guilds.cache
       .get(constants.guild)
       .channels.cache.get(constants.channels.rivals_news) as TextChannel;
+
+    const claims = getHowManyClaimedColors();
+
+    logger.log(`${claims}/${constants.max_claimed_colors} custom color${claims === 1 ? "" : "s"} are claimed`)
 
     logger.log(
       `[${env.NODE_ENV}] Client Ready: ${client.user.username} (${client.user.id}) [${guilds.size} guild${guilds.size === 1 ? "" : "s"}]`,

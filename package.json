@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "nodemon --exec NODE_ENV=development ts-node src/index.ts --ext ts",
-    "build": "mv src/constants.prod.ts src/constants.ts && npx tsc"
+    "build": "mv src/constants.prod.ts src/constants.ts && npx tsc",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio"
   },
   "keywords": [],
   "author": "duckyyylol",
@@ -20,9 +22,12 @@
     "@types/fs-extra": "^11.0.4",
     "@types/node": "^26.6.12",
     "axios": "^1.22.0",
+    "better-sqlite3": "^13.2.0",
     "discord-component-builder": "^1.2.1",
     "discord.js": "^14.28.1",
     "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "drizzle-orm": "^0.45.4",
     "fs-extra": "^11.4.1"
   }
 }

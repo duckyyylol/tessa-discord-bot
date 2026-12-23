@@ -1,15 +1,17 @@
 import { channelMention, codeBlock, Colors, ComponentType, Interaction, roleMention } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { commandHandler } from "..";
-import { createCustomId, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent } from "../util";
+import { createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent } from "../util";
 import { Components, EmbedContainerBuilder, ModalBuilder } from "discord-component-builder";
 import { ComponentFactory, ContainerFactory } from "../class/ComponentFactory";
 import { constants } from "../constants";
+import { createColorClaim, getColorClaimByUserId, userCanClaimColors } from "../db/colors";
 
 const InteractionCreateEvent: DiscordEvent = {
   enabled: true,
   name: "interactionCreate",
   run: async (client, logger, interaction: Interaction) => {
+    if(!interaction) return console.log(`Skipped interaction`);
     if (interaction.isChatInputCommand()) {
       const commandName = interaction.commandName;
       const command = commandHandler.getCommand(commandName);
@@ -30,6 +32,10 @@ const InteractionCreateEvent: DiscordEvent = {
 
         const modal = new ModalBuilder("Choose Username Color", createCustomId({interactionId: interaction.id, action: "username-color-modal"}));
         modal.addColorPicker("color", "Color", "Choose a color for your username!", true, role ? role.colors.primaryColor : null);
+
+        if(!userCanClaimColors(interaction.user.id)) return await replyWithComponents(interaction, [
+          new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`You do not have access to custom colors. Please read the message in ${channelMention(constants.channels.colors)} and click \`All Colors Claimed\` to learn more.`).buildContainer()
+        ], true);
 
         await interaction.showModal(modal.buildModal());
       }
@@ -55,7 +61,7 @@ const InteractionCreateEvent: DiscordEvent = {
         if(!role) return await replyWithContent(interaction, `You haven't set a name color yet!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to try it out!` : ""}`, true);
 
         try {
-          await role.delete("User reset name color");
+          await role.edit({colors: {primaryColor: 0}});
 
           const container = new ContainerFactory();
           container.addTextDisplay(`### Successfully reset your name color!\n\nYou can set a new one any time from ${channelMention(constants.channels.colors)}, or set a new one now with the button below.`);
@@ -99,6 +105,11 @@ const InteractionCreateEvent: DiscordEvent = {
             role = role ? await role.edit({colors: {primaryColor: color}}) : await interaction.guild.roles.create({name: interaction.user.id, colors: {primaryColor: color}, permissions: []});
 
             if(role && !member.roles.cache.has(role.id)) await member.roles.add(role.id);
+
+            if(!getColorClaimByUserId(interaction.user.id)) {
+              createColorClaim({color, role_id: role.id, user_id: interaction.user.id});
+              await ensureColorPromptContainer(client);
+            }
 
             const container = new ContainerFactory().setAccentColor(color);
             container.addTextDisplay(`Your new name color is \`#${wasBlack ? "090909" : role.colors.primaryColor.toString(16)}\`! [${roleMention(role.id)}]${wasBlack ? "\n\n-# You chose black, but black is not a valid Discord role color. It was replaced with the next darkest color available." : ""}`)

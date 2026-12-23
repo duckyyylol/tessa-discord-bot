@@ -6,4 +6,5 @@ export interface Env {
   JETSTREAM_URL: string;
   BSKY_APP_PW: string;
   BSKY_DID: string;
+  DATABASE_URL: string;
 }

@@ -1,5 +1,6 @@
 export const constants = {
   guild: "1032419712950349895",
+  max_claimed_colors: 100,
   channels: {
     welcome: "1079455928044232795",
     colors: "1584510938818543726",

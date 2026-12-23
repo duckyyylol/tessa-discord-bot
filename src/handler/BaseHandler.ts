@@ -28,7 +28,7 @@ export default class BaseHandler<T> {
   readFiles(): string[] {
     let toReturn = this.dirExists() ? readdirSync(this.dir_path) : [];
     if (this.verbose) logger.log("Fetching file list", toReturn);
-    return toReturn;
+    return toReturn.filter(f => !f.includes(".map"));
   }
 
   getChildPath(filename: string): string {
