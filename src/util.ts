@@ -32,6 +32,7 @@ import { constants } from "./constants";
 import { app } from "@bsky/sdk/lexicons";
 import { bskyClient } from ".";
 import { createColorClaim, getColorClaimByUserId, getHowManyClaimedColors } from "./db/colors";
+import { RichText } from "@bsky/sdk/richtext";
 
 export type CustomId = {
   command?: string;
@@ -469,51 +470,47 @@ export const crossPostFromBluesky = async (
 
   container.addSeparator();
 
-  let text = post.text;
+  const rich = new RichText({text: post.text, facets: post.facets});
 
-  let facetsToReplace: Map<string, string> = new Map();
+  let finalText = "";
 
-  // Replace plaintext links
-  for (const facet of (post?.facets || []).filter(
-    (f) => f?.features[0].$type === "app.bsky.richtext.facet#link",
-  )) {
-    const { uri } = facet.features[0] as app.bsky.richtext.facet.Link;
-    const stripped = text.slice(facet.index.byteStart, facet.index.byteEnd);
+  for(const segment of rich.segments()) {
 
-    const url = new URL(uri);
+    const facet = segment?.facet;
 
-    facetsToReplace.set(stripped, (url.hostname.includes("discord") || stripped.includes("http")) ? url.toString() : `[${stripped}](${url.toString()})`);
+    if(!facet) {
+      finalText+=segment.text;
+    } else {
+      let feature: any = facet.features?.[0];
+      if(feature) {
+        if(feature.$type === "app.bsky.richtext.facet#link") {
+          const f  = feature as app.bsky.richtext.facet.Link;
+          const url = new URL(f.uri);
+
+          const masked = (url.hostname.includes("discord") || segment.text.startsWith("http")) ? url.toString() : `[${segment.text}](${url.toString()})`
+          finalText+=masked;
+        }
+
+        if(feature.$type === "app.bsky.richtext.facet#mention") {
+          const f  = feature as app.bsky.richtext.facet.Mention;
+          const url = blueskyProfileURL(f.did);
+
+          const masked = `[${segment.text}](${url})`
+          finalText+=masked;
+        }
+
+        if(feature.$type === "app.bsky.richtext.facet#tag") {
+          const f  = feature as app.bsky.richtext.facet.Tag;
+          const url = blueskyTagURL(f.tag);
+
+          const masked = `[${segment.text}](${url})`
+          finalText+=masked;
+        }
+      }
+    }
   }
 
-  /*
-  TODO: DISABLED BECAUSE BLUESKY IS WACK
-
-  // Replace hashtags
-  for (const facet of (post?.facets || []).filter(
-    (f) => f?.features[0].$type === "app.bsky.richtext.facet#tag",
-  )) {
-    const { tag } = facet.features[0] as app.bsky.richtext.facet.Tag;
-    const stripped = text.slice(facet.index.byteStart, facet.index.byteEnd);
-
-    facetsToReplace.set(stripped, `[${stripped}](${blueskyTagURL(tag)})`);
-  }
-
-  // Replace mentions
-  for (const facet of (post?.facets || []).filter(
-    (f) => f?.features[0].$type === "app.bsky.richtext.facet#mention",
-  )) {
-    const { did } = facet.features[0] as app.bsky.richtext.facet.Mention;
-    const stripped = text.slice(facet.index.byteStart, facet.index.byteEnd);
-
-    facetsToReplace.set(stripped, `[${stripped}](${blueskyProfileURL(did)})`);
-  }
-  */
-
-  for (const toReplace of facetsToReplace) {
-    text = text.replace(toReplace[0], toReplace[1]);
-  }
-
-  container.addTextDisplay(text);
+  container.addTextDisplay(finalText);
 
   let attachments: AttachmentBuilder[] = [];
 
@@ -573,7 +570,7 @@ export const crossPostFromBluesky = async (
         ),
         Components.linkMenuActionItem(
           "View Author",
-          blueskyPostURL(author.handle, post_rkey),
+          blueskyProfileURL(author.handle),
           `@${author.handle}`,
         ),
       ], "This Post"),

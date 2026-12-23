@@ -11,6 +11,8 @@ import { constants } from "./constants";
 import atp from "@atproto/lex";
 import { PasswordSession } from "@atproto/lex-password-session";
 import { getHowManyClaimedColors } from "./db/colors";
+import { writeJsonSync } from "fs-extra";
+import { join } from "path";
 
 export const env = process.env as any as Env;
 export const logger = new Logger();
@@ -82,15 +84,19 @@ if (client && eventHandler) {
       `[${env.NODE_ENV}] Client Ready: ${client.user.username} (${client.user.id}) [${guilds.size} guild${guilds.size === 1 ? "" : "s"}]`,
     );
 
-    logger.log("Listening for Jetstream (bluesky) events");
-    for await (const event of jet.live({ collections: [app.bsky.feed.post] })) {
-      if (isCreate(event)) {
-        if (event.did === env.RIVALS_BSKY_DID && !event.commit.record?.reply) {
-          await crossPostFromBluesky(rivalsNewsChannel, event.did, event.commit.record, event.commit.rkey);
-          console.log(`Crossposting from bluesky`, event.commit.rkey, event.commit.record.text);
+    // let i = 0;
+    try {
+      logger.log("Listening for Jetstream (bluesky) events");
+      for await (const event of jet.live({ collections: [app.bsky.feed.post] })) {
+        if (isCreate(event)) {
+          // i++;
+          // if((i % 200) === 0) await crossPostFromBluesky(rivalsNewsChannel, event.did, event.commit.record, event.commit.rkey);
+          if (event.did === env.RIVALS_BSKY_DID && !event.commit.record?.reply) {
+            await crossPostFromBluesky(rivalsNewsChannel, event.did, event.commit.record, event.commit.rkey);
+          }
         }
       }
-    }
+    } catch(e){}
   });
 
   client
