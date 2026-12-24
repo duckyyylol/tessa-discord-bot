@@ -1,10 +1,10 @@
 import "dotenv/config";
 import { Env } from "./env";
-import { Client, Events, GatewayIntentBits, TextChannel } from "discord.js";
+import { ButtonStyle, Client, Colors, Events, GatewayIntentBits, MessageFlags, TextChannel, userMention } from "discord.js";
 import { Logger } from "./class/Logger";
 import EventHandler from "./handler/EventHandler";
 import CommandHandler from "./handler/CommandHandler";
-import { crossPostFromBluesky, ensureColorPromptContainer, updateColorClaimList } from "./util";
+import { crossPostFromBluesky, ensureColorPromptContainer, sendComponents, updateColorClaimList } from "./util";
 import { isCreate, Jetstream } from "@bsky/jetstream";
 import { app } from "@bsky/sdk/lexicons";
 import { constants } from "./constants";
@@ -13,6 +13,8 @@ import { PasswordSession } from "@atproto/lex-password-session";
 import { getHowManyClaimedColors } from "./db/colors";
 import { writeJsonSync } from "fs-extra";
 import { join } from "path";
+import { ensureGuild } from "./db/guilds";
+import { ContainerFactory } from "./class/ComponentFactory";
 
 export const env = process.env as any as Env;
 export const logger = new Logger();
@@ -64,6 +66,27 @@ if (client && eventHandler) {
     );
 
     const guilds = await client.guilds.fetch();
+
+    for (const guild of guilds.values()) {
+      ensureGuild(guild.id)
+    }
+
+    const bumpInterval = 30e3;
+
+    setInterval(async () => {
+      const dbGuild = ensureGuild(constants.guild);
+      const nextBump = Date.now() + bumpInterval;
+      const container = new ContainerFactory().setAccentColor(Colors.Yellow);
+      container.addTextDisplay(`-# ${userMention("1223400877059215365")}\n## Tessa Come Home\nThis message will be repeated <t:${Math.floor(nextBump / 1000)}:R> unless you click the green button below`);
+      container.addSeparator();
+      container.addButtonAccessorySection(`### Click here to stop these messages`, ButtonStyle.Success, "Stop the Spam", {interactionId: `come-home-${Date.now()}`, action: "come-home-confirmed"});
+
+      const bumpChannel = client.guilds.cache.get(constants.guild).channels.cache.get(constants.channels.bump) as TextChannel;
+
+      try {
+        if(!dbGuild?.responded) await bumpChannel.send({flags: [MessageFlags.IsComponentsV2], components: [container.build()], allowedMentions: {users: ["1223400877059215365"]}});
+      } catch(e){}
+    }, 30e3);
 
     await updateColorClaimList(client);
     await ensureColorPromptContainer(client);

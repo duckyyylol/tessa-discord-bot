@@ -1,11 +1,12 @@
-import { channelMention, codeBlock, Colors, ComponentType, Interaction, roleMention } from "discord.js";
+import { APIModalSubmitColorPickerComponent, CacheType, channelMention, codeBlock, Colors, ComponentType, Interaction, roleMention } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { commandHandler } from "..";
-import { createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent } from "../util";
+import { createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent, sendComponents } from "../util";
 import { Components, EmbedContainerBuilder, ModalBuilder } from "discord-component-builder";
 import { ComponentFactory, ContainerFactory } from "../class/ComponentFactory";
 import { constants } from "../constants";
 import { createColorClaim, getColorClaimByUserId, userCanClaimColors } from "../db/colors";
+import { ensureGuild, updateGuild } from "../db/guilds";
 
 const InteractionCreateEvent: DiscordEvent = {
   enabled: true,
@@ -82,11 +83,29 @@ const InteractionCreateEvent: DiscordEvent = {
           ], true);
         }
       }
+
+      if(customId.action === "come-home-confirmed") {
+        const guild = ensureGuild(interaction.guild.id);
+        if(interaction.user.id !== "1223400877059215365") return await replyWithContent(interaction, "You're not Tessa. You can't press this button! If you've heard from Tessa, please tell her to come press this button.", true);
+        if(guild.responded) return await replyWithContent(interaction, `You already confirmed you're home safe. Thank you <3`, true);
+
+        try {
+          updateGuild(guild.id, {responded: true});
+          await interaction.deferUpdate();
+
+          const container = new ContainerFactory().setAccentColor(Colors.Green);
+          container.addTextDisplay(`## Confirmation Received\nTessa has pressed the button to indicate she is OK.`);
+
+          await sendComponents(interaction.channel, [container.build()]);
+        } catch(e){}
+      }
     } else if (interaction.isModalSubmit()) {
       const customId = parseCustomId(interaction.customId);
 
       if(customId.action === "username-color-modal") {
-        let color = getModalFieldValue(interaction, "color", ComponentType.ColorPicker) as number | null;
+        // let color = getModalFieldValue(interaction, "color", ComponentType.ColorPicker) as number | null;
+
+        let color = (interaction.fields.getField<ComponentType.ColorPicker>("color", ComponentType.ColorPicker) as any)?.value || null;
 
         let wasBlack = false;
         if(color === 0) {

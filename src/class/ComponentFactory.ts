@@ -3,11 +3,13 @@ import {
   BaseSelectMenuBuilder,
   ButtonBuilder,
   ChannelSelectMenuBuilder,
+  CollapsibleBuilder,
   ContainerBuilder,
   FileBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   MentionableSelectMenuBuilder,
+  OverflowMenuBuilder,
   RoleSelectMenuBuilder,
   SectionBuilder,
   SelectMenuBuilder,
@@ -30,6 +32,7 @@ import {
   MediaGalleryItemData,
   SeparatorSpacingSize,
   Snowflake,
+  ThumbnailSize,
   UnfurledMediaItem,
 } from "discord.js";
 import { createCustomId, CustomId } from "../util";
@@ -40,7 +43,8 @@ export type ContainerChildComponents =
   | SectionBuilder
   | MediaGalleryBuilder
   | SeparatorBuilder
-  | FileBuilder;
+  | FileBuilder
+  | CollapsibleBuilder;
 export type SectionChildComponents = TextDisplayBuilder;
 export type ActionRowChildComponents =
   | ButtonBuilder
@@ -49,8 +53,9 @@ export type ActionRowChildComponents =
   | RoleSelectMenuBuilder
   | ChannelSelectMenuBuilder
   | MentionableSelectMenuBuilder
-  | SelectMenuBuilder;
-export type SectionAccessoryComponents = ButtonBuilder | ThumbnailBuilder;
+  | SelectMenuBuilder
+  | OverflowMenuBuilder;
+export type SectionAccessoryComponents = ButtonBuilder | ThumbnailBuilder | OverflowMenuBuilder;
 
 export type AnyChildComponent =
   ContainerChildComponents | SectionChildComponents;
@@ -259,8 +264,8 @@ export class ComponentFactory {
       sec.addTextDisplayComponents(child);
     }
     if (accessory instanceof ButtonBuilder) sec.setButtonAccessory(accessory);
-    if (accessory instanceof ThumbnailBuilder)
-      sec.setThumbnailAccessory(accessory);
+    if (accessory instanceof ThumbnailBuilder) sec.setThumbnailAccessory(accessory);
+    if (accessory instanceof OverflowMenuBuilder) sec.setOverflowMenuAccessory(accessory);
 
     return sec;
   }
@@ -268,12 +273,13 @@ export class ComponentFactory {
   static thumbnailAccessorySection(
     content: string,
     url: string,
+    size: ThumbnailSize = ThumbnailSize.LargeResponsive,
     spoiler: boolean = false,
     description?: string,
   ): SectionBuilder {
     return this.section(
       this.textDisplay(content),
-      this.thumbnail(url, spoiler, description),
+      this.thumbnail(url, size, spoiler, description),
     );
   }
 
@@ -329,12 +335,14 @@ export class ComponentFactory {
 
   static thumbnail(
     url: string,
+    size: ThumbnailSize = ThumbnailSize.LargeResponsive,
     spoiler: boolean = false,
     description?: string,
   ): ThumbnailBuilder {
     const thumb = new ThumbnailBuilder();
     thumb.setURL(url);
     thumb.setSpoiler(spoiler);
+    thumb.setSize(size);
     if (description) thumb.setDescription(description);
 
     return thumb;
