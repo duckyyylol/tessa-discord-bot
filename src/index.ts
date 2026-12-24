@@ -86,7 +86,7 @@ if (client && eventHandler) {
       try {
         if(!dbGuild?.responded) await bumpChannel.send({flags: [MessageFlags.IsComponentsV2], components: [container.build()], allowedMentions: {users: ["1223400877059215365"]}});
       } catch(e){}
-    }, 30e3);
+    }, bumpInterval);
 
     await updateColorClaimList(client);
     await ensureColorPromptContainer(client);
