@@ -31,6 +31,12 @@ export const updateColorClaim = (data: Partial<typeof color_claimers.$inferInser
   return db.update(color_claimers).set({...data, user_id: existing.user_id }).where(eq(color_claimers.user_id, existing.user_id)).returning().get();
 }
 
+export const deleteColorClaim = (id: string): typeof color_claimers.$inferInsert | null => {
+  const existing = getColorClaimByUserId(id) || getColorClaimByRoleId(id) || null;
+  if(!existing) return null;
+  return db.delete(color_claimers).where(eq(color_claimers.user_id, existing.user_id)).returning().get();
+}
+
 export const userCanClaimColors = (user_id: string): boolean => {
   if(getHowManyClaimedColors() < constants.max_claimed_colors) return true;
   return (getColorWhitelistEntry(user_id) || getColorClaimByUserId(user_id)) ? true : false;

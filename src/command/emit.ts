@@ -3,7 +3,7 @@ import { DiscordCommand } from "../class/DiscordCommand";
 import { replyWithContent } from "../util";
 import { env } from "..";
 
-const event = Events.GuildMemberAdd;
+const event = Events.GuildMemberRemove;
 
 const EmitCommand: DiscordCommand = {
   enabled: env.NODE_ENV === "development",

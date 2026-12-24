@@ -8,7 +8,8 @@ export const guilds = sqliteTable("guilds", {
 export const color_claimers = sqliteTable("color_claimers", {
   user_id: text().notNull().primaryKey(),
   role_id: text().notNull(),
-  color: integer().notNull()
+  color: integer().notNull(),
+  left_server_at: integer()
 });
 
 export const color_whitelist = sqliteTable("color_whitelist", {

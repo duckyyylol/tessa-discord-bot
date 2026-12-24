@@ -1,7 +1,7 @@
-import { APIModalSubmitColorPickerComponent, CacheType, channelMention, codeBlock, Colors, ComponentType, Interaction, roleMention } from "discord.js";
+import { APIModalSubmitColorPickerComponent, ButtonInteraction, CacheType, channelMention, codeBlock, Colors, ComponentType, Interaction, MessageFlags, roleMention } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
-import { commandHandler } from "..";
-import { createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent, sendComponents } from "../util";
+import { commandHandler, env } from "..";
+import { awaitButtonPress, createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent, sendComponents, updateReplyWithComponents } from "../util";
 import { Components, EmbedContainerBuilder, ModalBuilder } from "discord-component-builder";
 import { ComponentFactory, ContainerFactory } from "../class/ComponentFactory";
 import { constants } from "../constants";
@@ -46,7 +46,7 @@ const InteractionCreateEvent: DiscordEvent = {
 
         const container = new ContainerFactory();
         if(role) container.setAccentColor(role.colors.primaryColor);
-        container.addTextDisplay(role ? `Your current name color is \`#${role.colors.primaryColor.toString(16)}\` [${roleMention(role.id)}]` : `You haven't set a name color yet!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to try it out!` : ""}`)
+        container.addTextDisplay(role ? `Your current name color is \`${role.colors.primaryColor === 0 ? "default" : `#${role.colors.primaryColor.toString(16)}`}\` [${roleMention(role.id)}]` : `You haven't set a name color yet!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to try it out!` : ""}`)
         container.addSeparator();
         container.addActionRow([
           ComponentFactory.primaryButton("Change Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
@@ -60,29 +60,71 @@ const InteractionCreateEvent: DiscordEvent = {
         const role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
 
         if(!role) return await replyWithContent(interaction, `You haven't set a name color yet!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to try it out!` : ""}`, true);
+        if(role.colors.primaryColor === 0) return await replyWithContent(interaction, `Your color is already default!${interaction.channelId !== constants.channels.colors ? `Head to ${channelMention(constants.channels.colors)} to set a new color!` : ""}`, true);
 
-        try {
-          await role.edit({colors: {primaryColor: 0}});
+        let container = new ContainerFactory().setAccentColor(Colors.Yellow);
 
-          const container = new ContainerFactory();
-          container.addTextDisplay(`### Successfully reset your name color!\n\nYou can set a new one any time from ${channelMention(constants.channels.colors)}, or set a new one now with the button below.`);
-          container.addSeparator();
-          container.addActionRow([
-            ComponentFactory.primaryButton("Set New Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
-          ])
+        const buttonTimeoutMs = env.NODE_ENV === "development" ? 10e3 : 120e3;
+        const buttonInteractionExpiresTrunc = Math.floor((Date.now() + buttonTimeoutMs) / 1000);
 
-          await replyWithComponents(interaction, [container.build()], true);
-        } catch(e) {
-          await replyWithComponents(interaction, [
-            new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`## An Error Occurred\nSomething went wrong while resetting your name color. Please try again!`).addSeparator().addCollapsible([
-              Components.collapsibleItem("Error Stack [click here]", [
-                Components.textDisplay(codeBlock(e)),
-                Components.textDisplay("-# Please report this error to ducky if it persists."),
-              ])
-            ]).buildContainer()
-          ], true);
-        }
+        container.addTextDisplay(`## Are You Sure?\nAre you sure you'd like to reset your color?\n### ⚠️ Resetting your color will:\n> - Set your name color to the default Discord role color (light gray)\n### It will __NOT__\n> - Remove your access to the custom color system\n> - Delete your custom color role\n\n-# You can always choose a new color from ${channelMention(constants.channels.colors)}`);
+        container.addSeparator();
+        container.addTextDisplay(`### Confirm Color Reset\n-# Choose one of the below options to confirm`)
+        container.addActionRow([
+          ComponentFactory.successButton("Reset Color", {interactionId: interaction.id, action: "color-reset-confirm"}),
+          ComponentFactory.dangerButton("Cancel", {interactionId: interaction.id, action: "color-reset-cancel"}),
+        ]);
+        container.addSeparator();
+        container.addTextDisplay(`-# This interaction expires <t:${buttonInteractionExpiresTrunc}:R>`)
+
+        const res = await replyWithComponents(interaction, [container.build()], true);
+
+        awaitButtonPress(res.resource.message, buttonTimeoutMs, i => i.user.id === interaction.user.id).then(async button => {
+          const cancelContainer = new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`Color reset cancelled!`).buildContainer();
+          if(!button || (button && button.customId.includes("color-reset-cancel"))) return await interaction.editReply({flags: [MessageFlags.IsComponentsV2], components: [cancelContainer]});
+
+          try {
+            const role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
+            await role.edit({colors: {primaryColor: 0}});
+
+            const container = new ContainerFactory();
+            container.addTextDisplay(`### Successfully reset your name color!\n\nYou can set a new one any time from ${channelMention(constants.channels.colors)}, or set a new one now with the button below.`);
+            container.addSeparator();
+            container.addActionRow([
+              ComponentFactory.primaryButton("Set New Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
+            ])
+
+            await updateReplyWithComponents(interaction, [container.build()]);
+          } catch(e) {
+            await updateReplyWithComponents(interaction, [
+              new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`## An Error Occurred\nSomething went wrong while resetting your name color. Please try again!`).addSeparator().addCollapsible([
+                Components.collapsibleItem("Error Stack [click here]", [
+                  Components.textDisplay(codeBlock(e)),
+                  Components.textDisplay("-# Please report this error to ducky if it persists."),
+                ])
+              ]).buildContainer()
+            ]);
+          }
+        })
       }
+
+      // if(customId.action === "color-reset-confirm") {
+      //
+      // }
+
+//       if(customId.action === "color-reset-cancel") {
+//         const container = new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`Color reset cancelled!`).buildContainer();
+//         try {
+//         if(interaction.message.editable) {
+//           await interaction.message.edit({flags: [MessageFlags.IsComponentsV2], components: [container]})
+//         } else await replyWithComponents(interaction, [
+//           container
+//         ], true);
+//
+//         }catch(e) {
+//           console.log(e);
+//         }
+//       }
 
       if(customId.action === "come-home-confirmed") {
         const guild = ensureGuild(interaction.guild.id);

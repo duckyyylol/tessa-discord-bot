@@ -49,7 +49,7 @@ const ColorsCommand: DiscordCommand = {
         if(!claim) return await replyWithContent(interaction, `${userMention(user.id)} does not have a custom color`, true);
 
         const container = new ContainerFactory().setAccentColor(claim.color);
-        container.addTextDisplay(`${userMention(user.id)} (@${user.username})'s custom color is \`#${claim.color.toString(16)}\` [${roleMention(claim.role_id)}]`)
+        container.addTextDisplay(`${userMention(user.id)} (@${user.username})'s custom color is \`${claim.color === 0 ? "default" : `#${claim.color.toString(16)}`}\` [${roleMention(claim.role_id)}]`)
 
         await replyWithComponents(interaction, [container.build()], true);
 

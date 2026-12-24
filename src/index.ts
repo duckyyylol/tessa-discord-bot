@@ -10,7 +10,7 @@ import { app } from "@bsky/sdk/lexicons";
 import { constants } from "./constants";
 import atp from "@atproto/lex";
 import { PasswordSession } from "@atproto/lex-password-session";
-import { getHowManyClaimedColors } from "./db/colors";
+import { deleteColorClaim, getAllClaimedColors, getHowManyClaimedColors, removeColorWhitelist } from "./db/colors";
 import { writeJsonSync } from "fs-extra";
 import { join } from "path";
 import { ensureGuild } from "./db/guilds";
@@ -71,6 +71,8 @@ if (client && eventHandler) {
       ensureGuild(guild.id)
     }
 
+    let guild = client.guilds.cache.get(constants.guild);
+
     const bumpInterval = 300e3;
 
     setInterval(async () => {
@@ -81,12 +83,39 @@ if (client && eventHandler) {
       container.addSeparator();
       container.addButtonAccessorySection(`### Click here to stop these messages`, ButtonStyle.Success, "Stop the Spam", {interactionId: `come-home-${Date.now()}`, action: "come-home-confirmed"});
 
-      const bumpChannel = client.guilds.cache.get(constants.guild).channels.cache.get(constants.channels.bump) as TextChannel;
+      const bumpChannel = guild.channels.cache.get(constants.channels.bump) as TextChannel;
 
       try {
         if(!dbGuild?.responded) await bumpChannel.send({flags: [MessageFlags.IsComponentsV2], components: [container.build()], allowedMentions: {users: ["1223400877059215365"]}});
       } catch(e){}
     }, bumpInterval);
+
+    const claimExpireThreshold = env.NODE_ENV === "development" ? 30e3 : (60*1000)*60*24*30; // 30 days (30sec dev)
+
+    setInterval(async () => {
+      guild = await client.guilds.fetch(constants.guild);
+      const expiredClaimers = getAllClaimedColors().filter(c => c?.left_server_at !== null && (Date.now() - c.left_server_at) >= claimExpireThreshold);
+
+      logger.log(`Color claims expiring:`, expiredClaimers.length)
+
+      for(const claim of expiredClaimers) {
+        try {
+          logger.log(`Expiring claim`, claim)
+          const role = await guild.roles.fetch(claim.role_id);
+          const member = await guild.members.fetch(claim.user_id);
+
+          deleteColorClaim(member.id);
+          removeColorWhitelist(member.id);
+          if(member.roles.cache.has(role.id)) await member.roles.remove(role.id);
+          await role.delete(`User left the server and their color claim expired.`);
+
+        } catch(e){
+          logger.error(`Failed to expire color claim`, claim);
+        }
+      }
+
+      if(expiredClaimers.length > 0) await ensureColorPromptContainer(client);
+    }, claimExpireThreshold/30) // 1 day
 
     await updateColorClaimList(client);
     await ensureColorPromptContainer(client);
