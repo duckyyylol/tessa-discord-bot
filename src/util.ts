@@ -352,9 +352,10 @@ export const ensureColorPromptContainer = async (
       emoji: { name: "⚠️" },
     }),
     Components.overflowMenu([
-      // Components.overflowMenuGroup([
-      //   Components.dangerMenuActionItem("Reset Color", createCustomId({interactionId: Date.now().toString()+"3", action: "color-role-clear" }), "⚠️ This will remove your name color!")
-      // ], "Actions"),
+      Components.overflowMenuGroup([
+        // Components.dangerMenuActionItem("Reset Color", createCustomId({interactionId: Date.now().toString()+"6", action: "color-role-reset" }), "⚠️ This will remove your name color!"),
+        Components.dangerMenuActionItem("Report an Error", createCustomId({interactionId: Date.now().toString(), action: "error-report-prompt", subcommand: "main-color-menu" }), "Report unexpected behavior regarding this menu"),
+      ]),
       Components.overflowMenuGroup(
         [
           Components.linkMenuActionItem(

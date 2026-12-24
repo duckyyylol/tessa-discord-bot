@@ -1,4 +1,4 @@
-import { APIModalSubmitColorPickerComponent, ButtonInteraction, CacheType, channelMention, codeBlock, Colors, ComponentType, Interaction, MessageFlags, roleMention } from "discord.js";
+import { APIModalSubmitColorPickerComponent, Attachment, ButtonInteraction, CacheType, channelMention, codeBlock, Collection, Colors, ComponentType, Interaction, MessageFlags, roleMention, TextChannel, userMention } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { commandHandler, env } from "..";
 import { awaitButtonPress, createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent, sendComponents, updateReplyWithComponents } from "../util";
@@ -7,6 +7,7 @@ import { ComponentFactory, ContainerFactory } from "../class/ComponentFactory";
 import { constants } from "../constants";
 import { createColorClaim, getColorClaimByUserId, userCanClaimColors } from "../db/colors";
 import { ensureGuild, updateGuild } from "../db/guilds";
+import { randomUUID } from "crypto";
 
 const InteractionCreateEvent: DiscordEvent = {
   enabled: true,
@@ -25,8 +26,21 @@ const InteractionCreateEvent: DiscordEvent = {
       if (command) {
         await commandHandler.handleAutocomplete(command, interaction);
       }
-    } else if (interaction.isButton()) {
+    } else if (interaction.isButton() || interaction.isMenuActionItem()) {
       const customId = parseCustomId(interaction.customId);
+
+      if(customId.action === "error-report-prompt") {
+        const whatBroke: string | "unknown" = customId?.subcommand || "unknown";
+
+        const modal = new ModalBuilder("Report an Error", createCustomId({interactionId: interaction.id, action: "error-report-modal", subcommand: whatBroke}));
+        modal.addTextDisplay("### Thank you for choosing to report an error!\nBefore continuing, it's important to know how to write an effective error report.\n### 💡 Here are some tips:\n> 1. Include as much information as possible.\n>\t- Avoid saying \"[x] doesn't work\" in favor of a deeper explanation.\n> 2. Include the \"Big 3\":\n>\t\t- What steps did you take to produce this issue?\n>\t- What is the expected behavior?\n>\t- What is the current behavior (error)?");
+        if(whatBroke !== "unknown") modal.addTextDisplay(`### Reporting an issue for: \`${whatBroke}\`\n-# This value will automatically be included in your report.`)
+
+        modal.addFileUpload("images", "Screenshots", "Upload up to 3 screenshots or recordings clearly showcasing the issue.", 0, 3, false, ["image", "video"]);
+        modal.addParagraphTextInput("error", "Describe the Error", "Please follow the tips above to write an effective report, ensuring the issue is fixed faster!", 1, 2000, true, null, `Please describe the error in as much detail as possible...`)
+
+        await interaction.showModal(modal.buildModal());
+      }
 
       if(customId.action === "color-role-prompt") {
         let role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
@@ -51,6 +65,11 @@ const InteractionCreateEvent: DiscordEvent = {
         container.addActionRow([
           ComponentFactory.primaryButton("Change Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
           ComponentFactory.dangerButton("Reset Color", {interactionId: Date.now().toString()+"1", action: "color-role-reset" }, {name: "⚠️"}),
+          ComponentFactory.overflowMenu([
+            ComponentFactory.overflowMenuGroup([
+              ComponentFactory.dangerMenuActionItem("Report an Error", {interactionId: Date.now().toString(), action: "error-report-prompt", subcommand: "color-view" }, "Report unexpected behavior while viewing your color")
+            ])
+          ])
         ])
 
         await replyWithComponents(interaction, [container.build()], true);
@@ -73,6 +92,11 @@ const InteractionCreateEvent: DiscordEvent = {
         container.addActionRow([
           ComponentFactory.successButton("Reset Color", {interactionId: interaction.id, action: "color-reset-confirm"}),
           ComponentFactory.dangerButton("Cancel", {interactionId: interaction.id, action: "color-reset-cancel"}),
+          ComponentFactory.overflowMenu([
+            ComponentFactory.overflowMenuGroup([
+              ComponentFactory.dangerMenuActionItem("Report an Error", {interactionId: Date.now().toString(), action: "error-report-prompt", subcommand: "color-reset-confirmation" }, "Report unexpected behavior while resetting your color")
+            ])
+          ])
         ]);
         container.addSeparator();
         container.addTextDisplay(`-# This interaction expires <t:${buttonInteractionExpiresTrunc}:R>`)
@@ -83,6 +107,7 @@ const InteractionCreateEvent: DiscordEvent = {
           const cancelContainer = new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`Color reset cancelled!`).buildContainer();
           if(!button || (button && button.customId.includes("color-reset-cancel"))) return await interaction.editReply({flags: [MessageFlags.IsComponentsV2], components: [cancelContainer]});
 
+          await button.deferUpdate();
           try {
             const role = interaction.guild.roles.cache.find(r => r.name === interaction.user.id) || null;
             await role.edit({colors: {primaryColor: 0}});
@@ -92,6 +117,11 @@ const InteractionCreateEvent: DiscordEvent = {
             container.addSeparator();
             container.addActionRow([
               ComponentFactory.primaryButton("Set New Color", {interactionId: Date.now().toString()+"1", action: "color-role-prompt" }, {name: "🎨"}),
+              ComponentFactory.overflowMenu([
+                ComponentFactory.overflowMenuGroup([
+                  ComponentFactory.dangerMenuActionItem("Report an Error", {interactionId: Date.now().toString(), action: "error-report-prompt", subcommand: "color-reset-reattribution" }, "Report unexpected behavior regarding this menu")
+                ])
+              ])
             ])
 
             await updateReplyWithComponents(interaction, [container.build()]);
@@ -186,6 +216,50 @@ const InteractionCreateEvent: DiscordEvent = {
               ]).buildContainer()
             ], true);
           }
+        }
+      }
+
+      if(customId.action === "error-report-modal") {
+        const whatBroke: string | "unknown" = customId?.subcommand || "unknown";
+
+        const images = interaction.fields.getUploadedFiles("images", false) || new Collection<string, Attachment>();
+        const text = interaction.fields.getTextInputValue("error");
+
+        const container = new ContainerFactory();
+        const items = []
+        for(const image of images.values()) {
+          items.push(Components.mediaGalleryItem(image.url));
+        }
+
+        const uuid = randomUUID();
+
+        container.addTextDisplay(`-# ${userMention("334392742266535957")}\n## Error Report\n-# From ${userMention(interaction.user.id)} (@${interaction.user.username} - ${interaction.user.id}) ⋅ Submitted <t:${Math.floor(Date.now() / 1000)}:R>\n\n**Report Topic:** \`${whatBroke}\``);
+        container.addSeparator();
+        container.addTextDisplay(`### Report Content\n${text}`);
+
+        if(items.length > 0) {
+          container.addSeparator();
+          container.addTextDisplay(`### Attached File${items.length === 1 ? "" : "s"}`)
+          container.addMediaGallery(items);
+        }
+
+        container.addSeparator()
+        container.addTextDisplay(`-# **Reference ID:** ${uuid}`)
+
+        const labs = interaction.guild.channels.cache.get(constants.channels.labs) as TextChannel;
+
+        try {
+          await sendComponents(labs, [container.build()]);
+          await replyWithContent(interaction, `Your error report has been submitted! If you reach out to Ducky, please use the error's reference ID:\n\`\`\`${uuid}\`\`\``, true);
+        } catch(e) {
+          await replyWithComponents(interaction, [
+            new EmbedContainerBuilder().setAccentColor(Colors.Red).addTextDisplay(`## An Error Occurred\nSomething went wrong while submitting your error report. Please try again!`).addSeparator().addCollapsible([
+              Components.collapsibleItem("Error Stack [click here]", [
+                Components.textDisplay(codeBlock(e)),
+                Components.textDisplay("-# Please report this error to ducky if it persists."),
+              ])
+            ]).buildContainer()
+          ], true);
         }
       }
     } else logger.log(`Unhandled interaction type:`, interaction.type)

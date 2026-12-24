@@ -4,12 +4,15 @@ import {
   ButtonBuilder,
   ChannelSelectMenuBuilder,
   CollapsibleBuilder,
+  CollapsibleItemBuilder,
   ContainerBuilder,
   FileBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   MentionableSelectMenuBuilder,
+  MenuActionItemBuilder,
   OverflowMenuBuilder,
+  OverflowMenuGroupBuilder,
   RoleSelectMenuBuilder,
   SectionBuilder,
   SelectMenuBuilder,
@@ -20,7 +23,7 @@ import {
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
 import {
-    APIMediaGalleryItem,
+  APIMediaGalleryItem,
   APIMessageComponentEmoji,
   APIRoleSelectComponent,
   APISelectMenuDefaultValue,
@@ -30,6 +33,7 @@ import {
   ChannelType,
   MediaGalleryItem,
   MediaGalleryItemData,
+  MenuActionItemStyle,
   SeparatorSpacingSize,
   Snowflake,
   ThumbnailSize,
@@ -55,7 +59,15 @@ export type ActionRowChildComponents =
   | MentionableSelectMenuBuilder
   | SelectMenuBuilder
   | OverflowMenuBuilder;
-export type SectionAccessoryComponents = ButtonBuilder | ThumbnailBuilder | OverflowMenuBuilder;
+export type SectionAccessoryComponents =
+  ButtonBuilder | ThumbnailBuilder | OverflowMenuBuilder;
+export type CollapsibleItemChildComponents =
+  | ActionRowBuilder<any>
+  | SectionBuilder
+  | TextDisplayBuilder
+  | MediaGalleryBuilder
+  | FileBuilder
+  | SeparatorBuilder;
 
 export type AnyChildComponent =
   ContainerChildComponents | SectionChildComponents;
@@ -176,6 +188,78 @@ export class ComponentFactory {
     return button;
   }
 
+  static linkMenuActionItem(
+    label: string,
+    url: string,
+    description?: string | null,
+    emoji?: APIMessageComponentEmoji | null,
+  ): MenuActionItemBuilder {
+    return new MenuActionItemBuilder({
+      label,
+      url,
+      description,
+      emoji,
+      style: MenuActionItemStyle.Link,
+    });
+  }
+
+  static defaultMenuActionItem(
+    label: string,
+    custom_id: CustomId,
+    description?: string | null,
+    emoji?: APIMessageComponentEmoji | null,
+  ): MenuActionItemBuilder {
+    return new MenuActionItemBuilder({
+      label,
+      custom_id: createCustomId(custom_id),
+      description,
+      emoji,
+      style: MenuActionItemStyle.Default,
+    });
+  }
+
+  static dangerMenuActionItem(
+    label: string,
+    custom_id: CustomId,
+    description?: string | null,
+    emoji?: APIMessageComponentEmoji | null,
+  ): MenuActionItemBuilder {
+    return new MenuActionItemBuilder({
+      label,
+      custom_id: createCustomId(custom_id),
+      description,
+      emoji,
+      style: MenuActionItemStyle.Danger,
+    });
+  }
+
+  static overflowMenuGroup(
+    items: MenuActionItemBuilder[],
+    label?: string | null,
+  ): OverflowMenuGroupBuilder {
+    return new OverflowMenuGroupBuilder({
+      label,
+      components: items.map((b) => b.toJSON()),
+    });
+  }
+
+  static overflowMenu(groups: OverflowMenuGroupBuilder[]): OverflowMenuBuilder {
+    return new OverflowMenuBuilder({ groups: groups.map((b) => b.toJSON()) });
+  }
+
+  static collapsibleItem(
+    label: string,
+    components: CollapsibleItemChildComponents[],
+    description?: string,
+    expanded: boolean = false,
+  ): CollapsibleItemBuilder {
+    return new CollapsibleItemBuilder({ label, description, expanded, components: components.map(b => b.toJSON()) });
+  }
+
+  static collapsible(items: CollapsibleItemBuilder[]): CollapsibleBuilder {
+    return new CollapsibleBuilder({ items: items.map((b) => b.toJSON()) });
+  }
+
   static selectMenu(
     type: "String" | "Mentionable" | "Role" | "Channel",
     custom_id: CustomId,
@@ -264,8 +348,10 @@ export class ComponentFactory {
       sec.addTextDisplayComponents(child);
     }
     if (accessory instanceof ButtonBuilder) sec.setButtonAccessory(accessory);
-    if (accessory instanceof ThumbnailBuilder) sec.setThumbnailAccessory(accessory);
-    if (accessory instanceof OverflowMenuBuilder) sec.setOverflowMenuAccessory(accessory);
+    if (accessory instanceof ThumbnailBuilder)
+      sec.setThumbnailAccessory(accessory);
+    if (accessory instanceof OverflowMenuBuilder)
+      sec.setOverflowMenuAccessory(accessory);
 
     return sec;
   }
@@ -308,9 +394,13 @@ export class ComponentFactory {
   static mediaGalleryItem(
     url: string,
     description?: string,
-    spoiler: boolean = false
+    spoiler: boolean = false,
   ): MediaGalleryItemBuilder {
-    return new MediaGalleryItemBuilder({description, spoiler, media: {url}});
+    return new MediaGalleryItemBuilder({
+      description,
+      spoiler,
+      media: { url },
+    });
   }
 
   static mediaGallery(media: MediaGalleryItemBuilder[]): MediaGalleryBuilder {
@@ -494,7 +584,7 @@ export class ContainerFactory {
     disabled: boolean = false,
     min: number = 0,
     max: number = 1,
-    default_values: string[] = []
+    default_values: string[] = [],
   ) {
     const select = ComponentFactory.selectMenu(
       "Role",
@@ -505,11 +595,7 @@ export class ContainerFactory {
       max,
     ) as RoleSelectMenuBuilder;
     if (default_values) select.setDefaultRoles(default_values);
-    this.components.push(
-      ComponentFactory.actionRow([
-         select
-      ]),
-    );
+    this.components.push(ComponentFactory.actionRow([select]));
 
     return this;
   }
@@ -521,7 +607,7 @@ export class ContainerFactory {
     disabled: boolean = false,
     min: number = 0,
     max: number = 1,
-    default_values: string[] = []
+    default_values: string[] = [],
   ) {
     const select = ComponentFactory.selectMenu(
       "Channel",
@@ -546,7 +632,7 @@ export class ContainerFactory {
     disabled: boolean = false,
     min: number = 0,
     max: number = 1,
-    default_values: APISelectMenuDefaultValue<any>[] = []
+    default_values: APISelectMenuDefaultValue<any>[] = [],
   ) {
     const select = ComponentFactory.selectMenu(
       "Mentionable",
@@ -557,11 +643,7 @@ export class ContainerFactory {
       max,
     ) as MentionableSelectMenuBuilder;
     if (default_values) select.setDefaultValues(default_values);
-    this.components.push(
-      ComponentFactory.actionRow([
-         select
-      ]),
-    );
+    this.components.push(ComponentFactory.actionRow([select]));
 
     return this;
   }
