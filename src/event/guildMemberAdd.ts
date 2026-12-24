@@ -3,6 +3,7 @@ import DiscordEvent from "../class/DiscordEvent";
 import { createCustomId, sendComponents } from "../util";
 import { Components, EmbedContainerBuilder } from "discord-component-builder";
 import { constants } from "../constants";
+import { getColorClaimByUserId, updateColorClaim } from "../db/colors";
 
 const NewMemberEvent: DiscordEvent = {
   enabled: true,
@@ -31,6 +32,10 @@ const NewMemberEvent: DiscordEvent = {
 
     await sendComponents(channel, [container.buildContainer()]);
     if(!member.roles.cache.has(constants.roles.member)) await member.roles.add(constants.roles.member);
+
+    if(getColorClaimByUserId(member.id)) {
+      updateColorClaim({user_id: member.id, left_server_at: null});
+    }
   }
 }
 
