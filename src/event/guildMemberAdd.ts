@@ -30,10 +30,12 @@ const NewMemberEvent: DiscordEvent = {
 
     container.addSeparator(SeparatorSpacingSize.Small, false).addTextDisplay(`-# 💡 *You can choose a username color any time from ${channelMention(constants.channels.colors)}!*`)
 
-    await sendComponents(channel, [container.buildContainer()]);
+    const claim = getColorClaimByUserId(member.id)
+
+    if(!claim) await sendComponents(channel, [container.buildContainer()]);
     if(!member.roles.cache.has(constants.roles.member)) await member.roles.add(constants.roles.member);
 
-    if(getColorClaimByUserId(member.id)) {
+    if(claim) {
       updateColorClaim({user_id: member.id, left_server_at: null});
     }
   }
