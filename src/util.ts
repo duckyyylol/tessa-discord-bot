@@ -379,10 +379,10 @@ export const ensureColorPromptContainer = async (
   // container.addSeparator(SeparatorSpacingSize.Small, false);
   container.addSeparator()
   container.addCollapsible([
-    Components.collapsibleItem(`${claims >= constants.max_claimed_colors ? `All` : `${claims.toLocaleString()}/${constants.max_claimed_colors.toLocaleString()}`} colors claimed [click here]`, [
+    Components.collapsibleItem(`${claims >= constants.max_claimed_colors ? `All` : `${claims.toLocaleString()}/${constants.max_claimed_colors.toLocaleString()}`} colors claimed`, [
       Components.textDisplay(`> Due to Discord role limits, custom colors ${claims >= constants.max_claimed_colors ? "are" : "will be"} limited to the **first ${constants.max_claimed_colors} claims**${claims < constants.max_claimed_colors ? ", so choose your color now to secure your access!" : "."}`),
       Components.textDisplay(claims >= constants.max_claimed_colors ? `-# 💡 If you believe you should have access to a custom color but you don't, please reach out to Ducky.` : `-# 💡 If you claim a custom color before the ${constants.max_claimed_colors} claim limit is reached, you __**will not lose access**__ once the server's color system changes.`),
-    ])
+    ], "[click here to learn more]")
   ])
 
 
