@@ -7,6 +7,7 @@ const MemberLeaveEvent: DiscordEvent = {
   name: "guildMemberRemove",
   run: async (client, logger, member: GuildMember) => {
     if(userCanClaimColors(member.id)) {
+      logger.log(`User with color claim (${member.user.username} - ${member.id}) left the server.`)
       updateColorClaim({user_id: member.id, left_server_at: Date.now()});
     }
   }
