@@ -29,7 +29,8 @@ const NewMemberEvent: DiscordEvent = {
 
     container.addSeparator(SeparatorSpacingSize.Small, false).addTextDisplay(`-# 💡 *You can choose a username color any time from ${channelMention(constants.channels.colors)}!*`)
 
-    await sendComponents(channel, [container.buildContainer()])
+    await sendComponents(channel, [container.buildContainer()]);
+    if(!member.roles.cache.has(constants.roles.member)) await member.roles.add(constants.roles.member);
   }
 }
 

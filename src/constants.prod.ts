@@ -8,5 +8,8 @@ export const constants = {
     clips: "1515561732385406976",
     rivals_news: "1584411616068374538",
     bump: "1585467353460777020"
+  },
+  roles: {
+    member: "1584536894262345788"
   }
 }
