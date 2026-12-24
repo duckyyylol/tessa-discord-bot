@@ -71,7 +71,7 @@ if (client && eventHandler) {
       ensureGuild(guild.id)
     }
 
-    const bumpInterval = 30e3;
+    const bumpInterval = 300e3;
 
     setInterval(async () => {
       const dbGuild = ensureGuild(constants.guild);
