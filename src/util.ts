@@ -1,13 +1,22 @@
 import { EmbedContainerBuilder, Components } from "discord-component-builder";
 import {
+    ActionRowBuilder,
   ActionRowData,
+  APIAttachment,
   APIMessageTopLevelComponent,
+  Attachment,
   AttachmentBuilder,
+  ButtonBuilder,
   ButtonInteraction,
+  channelMention,
   ChannelSelectMenuInteraction,
   Client,
   Collection,
+  Colors,
   ComponentType,
+  ContainerBuilder,
+  formatEmoji,
+  Guild,
   Interaction,
   InteractionCallbackResponse,
   JSONEncodable,
@@ -30,9 +39,13 @@ import {
 } from "discord.js";
 import { constants } from "./constants";
 import { app } from "@bsky/sdk/lexicons";
-import { bskyClient } from ".";
+import { bskyClient, logger } from ".";
 import { createColorClaim, getColorClaimByUserId, getHowManyClaimedColors } from "./db/colors";
 import { RichText } from "@bsky/sdk/richtext";
+import { starred_messages } from "./db/schema";
+import { ComponentFactory, ContainerFactory } from "./class/ComponentFactory";
+import { deleteStarboardEntry, emojiIsStarboardEmoji, getAllStarboardEntries, pruneVoters, updateStarboardEntry } from "./db/starboard";
+import { ensureGuild } from "./db/guilds";
 
 export type CustomId = {
   command?: string;
@@ -616,4 +629,105 @@ export const updateColorClaimList = async (client: Client) => {
       createColorClaim({color: role.colors.primaryColor, role_id: role.id, user_id: member.id});
     }
   }
+}
+
+export const buildStarboardCrosspostContainer = async (message: Message<boolean>, entry: typeof starred_messages.$inferInsert): Promise<{container: ContainerBuilder; files: AttachmentBuilder[]; removeActionRow: ActionRowBuilder<any>;}> => {
+  const dbGuild = ensureGuild(constants.guild);
+  let reactions = message.reactions.cache.filter(r => emojiIsStarboardEmoji(r.emoji)).sort((a, b) => b.users.cache.size - a.users.cache.size);
+  let topReaction = reactions.first();
+
+  const container = new ContainerFactory().setAccentColor(Colors.Gold);
+  container.addThumbnailAccessorySection(`## ${topReaction ? `${topReaction.emoji?.id ? formatEmoji(topReaction.emoji) : topReaction.emoji.name}` : "⭐"} x${(entry?.reactions || 0).toLocaleString()} ⋅ @${message.author.username}\n-# Posted <t:${Math.floor(message.createdAt.getTime() / 1000)}:R> in ${channelMention(entry.channel_id)}`, message.author.displayAvatarURL(), ThumbnailSize.Medium);
+  container.addSeparator();
+  if(message.content !== "") container.addTextDisplay(message.content);
+  console.log(message.attachments)
+  const images = message.attachments.filter(a => a?.contentType && !a.contentType.includes("svg") && (a.contentType.includes("video") || a.contentType.includes("image")));
+  const files = message.attachments.filter(a => (!a?.contentType || (a?.contentType && (a.contentType.includes("+xml") || a.contentType.includes("jxl"))) || !(a?.contentType && (a.contentType.includes("video") || a.contentType.includes("image")))) && a.size <= 2e7); // TODO: Include JXL with images once Discord supports it
+
+  const attachments: AttachmentBuilder[] = [];
+
+  if((images.size > 0 || files.size > 0) && message.content !== "") container.addSeparator(null, false);
+  if(images.size > 0) {
+    let itemUrls: string[] = [];
+
+    for(const image of images.values()) {
+      const res = await fetch(image.url);
+      if(res.ok) {
+        const buffer = await res.arrayBuffer();
+        const attachment = new AttachmentBuilder(Buffer.from(buffer)).setName(image.name);
+
+        attachments.push(attachment);
+        itemUrls.push(`attachment://${attachment.name}`);
+      }
+    }
+
+    container.addMediaGallery(itemUrls.map(url => ComponentFactory.mediaGalleryItem(url)));
+  }
+
+  if(files.size > 0) {
+    for(const file of files.values()) {
+      logger.log(`Processing file attachment ${file.name} with size ${file.size}`);
+      const res = await fetch(file.url);
+      if(res.ok) {
+        logger.log(`File ${file.name} fetch OK`)
+        const buffer = await res.arrayBuffer();
+        const attachment = new AttachmentBuilder(Buffer.from(buffer)).setName(file.name);
+
+        console.log(attachment);
+
+        container.addFile(attachment.name);
+        attachments.push(attachment);
+      }
+    }
+  }
+
+  container.addSeparator();
+  container.addTextDisplay(`-# [**Jump to Original Message**](${message.url}) ⋅ Added to starboard <t:${Math.floor((entry?.crosspost_ready_at || Date.now()) / 1000)}:R>`);
+
+  return {container: container.build(), files: attachments, removeActionRow: ComponentFactory.actionRow([
+    ComponentFactory.secondaryButton(`Vote to Remove (${entry?.remove_votes || 0}/${dbGuild?.starboard_threshold || 5})`, {interactionId: Math.floor(Math.random() * 100000).toString(16), action: "starboard-removal-vote", command: entry.id }, {name: "⬇️"})
+  ]) };
+}
+
+export const crosspostStarboardMessage = async (client: Client, message: Message<boolean>, entry: typeof starred_messages.$inferInsert) => {
+    logger.log(`Attempting to crosspost to starboard`)
+    const guild = await client.guilds.fetch(constants.guild);
+
+    const {container, files, removeActionRow} = await buildStarboardCrosspostContainer(message, entry);
+
+    const channel = await guild.channels.fetch(constants.channels.starboard) as TextChannel;
+
+    if(!channel) return logger.error(`Couldn't find starboard channel`);
+
+    logger.log(`Ready to crosspost to starboard`)
+    try {
+      const posted = await channel.send({flags: [MessageFlags.IsComponentsV2], components: [container, removeActionRow], files})
+
+      logger.log(`Crossposted to starboard`, posted.id);
+      updateStarboardEntry(message.id, message.channelId, message.author.id, {crossposted: true});
+      pruneVoters(message.id);
+      message.reactions.cache.find(r => r.emoji.name === "🌟")?.users?.remove(client.user.id);
+    } catch(e) {
+        console.log(`Failed to crosspost starboard entry`, e);
+
+    }
+}
+
+export const pollStarboardEntries = async (client: Client, guild: Guild) => {
+  logger.log(`Checking starboard entries...`)
+  const dbGuild = ensureGuild(guild.id);
+  const entries = getAllStarboardEntries().filter(e => ((e?.reactions || 0) >= dbGuild.starboard_threshold) && !e.crossposted);
+
+  const entry = entries?.[0] || null;
+
+  if(entry) {
+    logger.log(`Starboard entry found`, entry);
+    const channel = await guild.channels.fetch(entry.channel_id);
+    const message = channel.isTextBased() ? await channel.messages.fetch(entry.id) : null;
+
+    if(message && !message.partial) {
+      logger.log(`Starboard entry [${entry.channel_id}/${entry.id}] ready to crosspost at ${entry?.reactions || 0} reaction(s)`)
+      await crosspostStarboardMessage(client, message, entry);
+    } else logger.warn(`Couldn't find full message object for starboard entry`, entry, message);
+  } else logger.log(`No starboard entries eligible for crossposting.`);
 }

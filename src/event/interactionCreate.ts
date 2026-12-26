@@ -1,13 +1,14 @@
 import { APIModalSubmitColorPickerComponent, Attachment, ButtonInteraction, CacheType, channelMention, codeBlock, Collection, Colors, ComponentType, Interaction, MessageFlags, roleMention, TextChannel, userMention } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { commandHandler, env } from "..";
-import { awaitButtonPress, createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent, sendComponents, updateReplyWithComponents } from "../util";
+import { awaitButtonPress, buildStarboardCrosspostContainer, createCustomId, ensureColorPromptContainer, getModalFieldValue, parseCustomId, replyWithComponents, replyWithContent, sendComponents, updateReplyWithComponents } from "../util";
 import { Components, EmbedContainerBuilder, ModalBuilder } from "discord-component-builder";
 import { ComponentFactory, ContainerFactory } from "../class/ComponentFactory";
 import { constants } from "../constants";
 import { createColorClaim, getColorClaimByUserId, userCanClaimColors } from "../db/colors";
 import { ensureGuild, updateGuild } from "../db/guilds";
 import { randomUUID } from "crypto";
+import { ensureRemoveVoter, getStarboardEntry, pruneRemoveVoters, updateStarboardEntry, userHasVotedToRemove } from "../db/starboard";
 
 const InteractionCreateEvent: DiscordEvent = {
   enabled: true,
@@ -28,6 +29,44 @@ const InteractionCreateEvent: DiscordEvent = {
       }
     } else if (interaction.isButton() || interaction.isMenuActionItem()) {
       const customId = parseCustomId(interaction.customId);
+
+      if(customId.action === "starboard-removal-vote") {
+        const dbGuild = ensureGuild(interaction.guildId);
+        let entry = getStarboardEntry(customId.command);
+        console.log(entry)
+        if(!entry) return interaction.deferUpdate();
+
+        const THRESHOLD = dbGuild?.starboard_threshold || 5;
+
+        if(userHasVotedToRemove(interaction.user.id, entry.id)) return await replyWithContent(interaction, `You have already voted to remove this message. If ${THRESHOLD-entry.remove_votes} more ${(THRESHOLD-entry.remove_votes) === 1 ? "person" : "people"} vote${(THRESHOLD-entry.remove_votes) === 1 ? "s" : ""}, this post will be removed from the starboard.`, true);
+
+        ensureRemoveVoter(interaction.user.id, entry.id);
+
+        entry = updateStarboardEntry(entry.id, entry.channel_id, entry.author_id, {remove_votes: (entry?.remove_votes || 0) + 1});
+
+        const channel = await interaction.guild.channels.fetch(entry.channel_id) as TextChannel;
+        const message = channel ? await channel.messages.fetch(entry.id) : null;
+
+        if((entry?.remove_votes || 0) >= THRESHOLD) {
+          entry = updateStarboardEntry(entry.id, entry.channel_id, entry.author_id, {removed: true});
+          pruneRemoveVoters(entry.id);
+          await replyWithContent(interaction, `Your vote has been acknowledged. ${THRESHOLD.toLocaleString()} vote${THRESHOLD === 1 ? " has been" : "s have been"} reached, the post will now be removed from the starboard.`, true);
+
+          const labs = interaction.guild.channels.cache.get(constants.channels.labs) as TextChannel;
+
+          const {container, files} = await buildStarboardCrosspostContainer(message, entry);
+
+          await labs.send({flags: [MessageFlags.IsComponentsV2], components: [ComponentFactory.textDisplay(`# Starboard Post Removed`), container], files});
+          if(interaction.message.deletable) await interaction.message.delete();
+        } else {
+          if(interaction.message.editable && message) {
+            const {container, files, removeActionRow} = await buildStarboardCrosspostContainer(message, entry);
+            await interaction.message.edit({flags: [MessageFlags.IsComponentsV2], components: [container, removeActionRow], files});
+
+            await replyWithContent(interaction, `Your vote has been acknowledged. If ${THRESHOLD-entry.remove_votes} more ${(THRESHOLD-entry.remove_votes) === 1 ? "person" : "people"} vote${(THRESHOLD-entry.remove_votes) === 1 ? "s" : ""}, this post will be removed from the starboard.`, true);
+          }
+        }
+      }
 
       if(customId.action === "error-report-prompt") {
         const whatBroke: string | "unknown" = customId?.subcommand || "unknown";

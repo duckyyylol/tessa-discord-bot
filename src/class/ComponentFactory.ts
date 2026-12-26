@@ -177,6 +177,22 @@ export class ComponentFactory {
     );
   }
 
+  static secondaryButton(
+    label: string,
+    customId: CustomId,
+    emoji?: APIMessageComponentEmoji,
+    disabled: boolean = false,
+  ): ButtonBuilder {
+    return this.button(
+      ButtonStyle.Secondary,
+      label,
+      null,
+      emoji,
+      customId,
+      disabled,
+    );
+  }
+
   static premiumButton(
     skuId: Snowflake | string,
     disabled: boolean = false,
@@ -412,15 +428,7 @@ export class ComponentFactory {
   }
 
   static fileItem(file_url: string): FileBuilder {
-    const file = new FileBuilder();
-    try {
-      new URL(file_url);
-      file.setURL(file_url);
-
-      return file;
-    } catch (er) {
-      throw new Error("BAD URL! - FILEBUILDER");
-    }
+    return new FileBuilder({file: {url: file_url}});
   }
 
   static thumbnail(
@@ -498,6 +506,11 @@ export class ContainerFactory {
     return this;
   }
 
+  addCollapsible(items: CollapsibleItemBuilder[]): ContainerFactory {
+    this.components.push(ComponentFactory.collapsible(items));
+    return this;
+  }
+
   addButtonAccessorySection(
     content: string,
     style: ButtonStyle,
@@ -530,9 +543,9 @@ export class ContainerFactory {
     return this;
   }
 
-  addThumbnailAccessorySection(content: string, url: string): ContainerFactory {
+  addThumbnailAccessorySection(content: string, url: string, thumbnail_size?: ThumbnailSize | null, spoiler?: boolean | null, description?: string | null): ContainerFactory {
     this.components.push(
-      ComponentFactory.thumbnailAccessorySection(content, url),
+      ComponentFactory.thumbnailAccessorySection(content, url, thumbnail_size, spoiler, description),
     );
     return this;
   }
@@ -542,12 +555,10 @@ export class ContainerFactory {
     return this;
   }
 
-  addFile(url_or_attachment: string | Attachment): ContainerFactory {
+  addFile(attachment_name: string): ContainerFactory {
     this.components.push(
       ComponentFactory.fileItem(
-        typeof url_or_attachment === "string"
-          ? url_or_attachment
-          : url_or_attachment.url,
+       `attachment://${attachment_name}`
       ),
     );
     return this;

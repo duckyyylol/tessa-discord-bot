@@ -1,20 +1,19 @@
 import "dotenv/config";
 import { Env } from "./env";
-import { ButtonStyle, Client, Colors, Events, GatewayIntentBits, MessageFlags, TextChannel, userMention } from "discord.js";
+import { ActivityType, ButtonStyle, Client, Colors, Events, GatewayIntentBits, MessageFlags, Partials, PresenceUpdateStatus, TextChannel, userMention } from "discord.js";
 import { Logger } from "./class/Logger";
 import EventHandler from "./handler/EventHandler";
 import CommandHandler from "./handler/CommandHandler";
-import { crossPostFromBluesky, ensureColorPromptContainer, sendComponents, updateColorClaimList } from "./util";
+import { crossPostFromBluesky, crosspostStarboardMessage, ensureColorPromptContainer, pollStarboardEntries, sendComponents, updateColorClaimList } from "./util";
 import { isCreate, Jetstream } from "@bsky/jetstream";
 import { app } from "@bsky/sdk/lexicons";
 import { constants } from "./constants";
 import atp from "@atproto/lex";
 import { PasswordSession } from "@atproto/lex-password-session";
 import { deleteColorClaim, getAllClaimedColors, getHowManyClaimedColors, removeColorWhitelist } from "./db/colors";
-import { writeJsonSync } from "fs-extra";
-import { join } from "path";
 import { ensureGuild } from "./db/guilds";
 import { ContainerFactory } from "./class/ComponentFactory";
+import { getAllStarboardEntries } from "./db/starboard";
 
 export const env = process.env as any as Env;
 export const logger = new Logger();
@@ -36,7 +35,10 @@ try {
       GatewayIntentBits.GuildMembers,
       GatewayIntentBits.GuildIntegrations,
       GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.GuildMessageReactions,
+      GatewayIntentBits.MessageContent
     ],
+    partials: [Partials.Message, Partials.Reaction]
   });
 
   eventHandler = new EventHandler(client, VERBOSE_LOGGERS);
@@ -47,6 +49,10 @@ try {
 
 if (client && eventHandler) {
   client.on(Events.ClientReady, async () => {
+    client.user.setPresence({status: PresenceUpdateStatus.Online, activities: [{name: "goopy le grande", type: ActivityType.Custom}]});
+    await client.rest.patch(`/guilds/${constants.guild}/members/@me`, {body: {display_name_font_id: 16, display_name_effect_id: 7, display_name_colors: [0x618A36, 0xefefef]}})
+    await client.application.edit({description: `${`all hail glorp `.repeat(4)}\n\nStartup: <t:${Math.floor(Date.now() / 1000)}:R>\n🦆 bot by ducky`})
+
     bskyClient = new atp.Client(
       await PasswordSession.login({
         service: "https://bsky.social",
@@ -90,7 +96,7 @@ if (client && eventHandler) {
       } catch(e){}
     }, bumpInterval);
 
-    const claimExpireThreshold = env.NODE_ENV === "development" ? 30e3 : (60*1000)*60*24*30; // 30 days (30sec dev)
+    const claimExpireThreshold = env.NODE_ENV === "development" ? 120e3 : (60*1000)*60*24*30; // 30 days (120sec dev)
 
     setInterval(async () => {
       guild = await client.guilds.fetch(constants.guild);
@@ -117,8 +123,9 @@ if (client && eventHandler) {
       if(expiredClaimers.length > 0) await ensureColorPromptContainer(client);
     }, claimExpireThreshold/30) // 1 day
 
-    await updateColorClaimList(client);
-    await ensureColorPromptContainer(client);
+    setInterval(async () => {
+      await pollStarboardEntries(client, guild);
+    },15e3);
 
     setInterval(async () => {
       await ensureColorPromptContainer(client);
@@ -136,6 +143,10 @@ if (client && eventHandler) {
       `[${env.NODE_ENV}] Client Ready: ${client.user.username} (${client.user.id}) [${guilds.size} guild${guilds.size === 1 ? "" : "s"}]`,
     );
 
+    await updateColorClaimList(client);
+    await ensureColorPromptContainer(client);
+    await pollStarboardEntries(client, guild);
+
     // let i = 0;
     try {
       logger.log("Listening for Jetstream (bluesky) events");
@@ -150,6 +161,10 @@ if (client && eventHandler) {
       }
     } catch(e){}
   });
+
+  client.on(Events.Error, e => {
+    logger.error("CLIENT ERROR", e);
+  })
 
   client
     .login(env.TOKEN)
