@@ -1,10 +1,11 @@
-import { APIPartialEmoji, ApplicationCommandOptionType, codeBlock, Colors, formatEmoji, GuildEmoji, parseEmoji, PartialEmoji, PermissionFlagsBits, userMention } from "discord.js";
+import { APIPartialEmoji, ApplicationCommandOptionType, channelMention, ChannelType, codeBlock, Colors, formatEmoji, GuildEmoji, parseEmoji, PartialEmoji, PermissionFlagsBits, userMention } from "discord.js";
 import { DiscordCommand } from "../class/DiscordCommand";
 import { addStarboardEmoji, blacklistUser, canAuthorBeStarred, emojiIsStarboardEmoji, getAllStarboardEmojis, removeStarboardEmoji, whitelistUser } from "../db/starboard";
 import { replyWithComponents, replyWithContent } from "../util";
 import { ensureGuild, updateGuild } from "../db/guilds";
 import emojiRegex from "emoji-regex";
 import { ContainerFactory } from "../class/ComponentFactory";
+import { constants } from "../constants";
 
 const StarboardCommand: DiscordCommand = {
   enabled: true,
@@ -41,7 +42,12 @@ const StarboardCommand: DiscordCommand = {
     },
     {
       name: "list_emojis",
-      description: "View the ist of valid starboard emojis",
+      description: "View the list of valid starboard emojis",
+      type: ApplicationCommandOptionType.Subcommand,
+    },
+    {
+      name: "view_settings",
+      description: "View all of the configured starboard settings",
       type: ApplicationCommandOptionType.Subcommand,
     },
     {
@@ -156,9 +162,26 @@ const StarboardCommand: DiscordCommand = {
 
       case "list_emojis": {
         const emojis = getAllStarboardEmojis();
-        if(emojis.length <= 0) return await replyWithContent(interaction, `There are emojis on the starboard list.`, true);
+        if(emojis.length <= 0) return await replyWithContent(interaction, `There are no emojis on the starboard list.`, true);
         const formattedStr = emojis.map(e => `- ${e?.id ? formatEmoji({...e, id: e.id}) : e.name}`);
         await replyWithComponents(interaction, [new ContainerFactory().setAccentColor(Colors.Gold).addTextDisplay(`## Valid Starboard Emojis\n${formattedStr.join("\n")}\n### Copy-Paste List\n${codeBlock(formattedStr.join(" ").replaceAll("- ", ""))}`).build()], true);
+
+        break;
+      }
+
+      case "view_settings": {
+        const dbGuild = ensureGuild(interaction.guildId);
+        const emojis = getAllStarboardEmojis();
+        const formattedStr = emojis.map(e => `- ${e?.id ? formatEmoji({...e, id: e.id}) : e.name}`);
+
+        const container = new ContainerFactory().setAccentColor(Colors.Gold);
+        container.addTextDisplay(`## Starboard Settings\n**Required Reactions:** ${dbGuild.starboard_threshold.toLocaleString()}\n### **Emojis**:\n${formattedStr.join("\n")}\n### **Excluded Channels:**\n${(await Promise.all(constants.channels.starboard_excluded.map(async id => {
+          const channel = interaction.guild.channels.cache.get(id);
+          const isCategory = channel.type === ChannelType.GuildCategory;
+          return `- ${isCategory ? channel.name : channelMention(id)}${isCategory ? ` (category - ${channel.children.cache.size} channel${channel.children.cache.size === 1 ? '' : 's'})` : ""}`
+        }))).join("\n")}`)
+
+        await replyWithComponents(interaction, [container.build()], true);
 
         break;
       }
