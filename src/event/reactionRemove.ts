@@ -1,11 +1,13 @@
-import { codeBlock, Events, MessageReaction, MessageReactionAddEventDetails, User } from "discord.js";
+import { codeBlock, Events, GuildBasedChannel, MessageReaction, MessageReactionAddEventDetails, User } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { canAuthorBeStarred, deleteStarboardEntry, deleteVoter, emojiIsStarboardEmoji, ensureStarboardEntry, getStarboardEntry, updateStarboardEntry } from "../db/starboard";
+import { constants } from "../constants";
 
 const ReactionRemoveEvent: DiscordEvent = {
   enabled: true,
   name: Events.MessageReactionRemove,
   run: async (client, logger, reaction: MessageReaction, user: User) => {
+    if(constants.channels.starboard_excluded.includes((reaction.message.channel as GuildBasedChannel)?.parent.id) || constants.channels.starboard_excluded.includes((reaction.message.channel.id))) return;
     const message = await reaction.message.channel.messages.fetch(reaction.message.id);
     if(user.bot || message?.author?.bot) return;
 

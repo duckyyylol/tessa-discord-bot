@@ -1,4 +1,4 @@
-import { channelMention, codeBlock, Colors, Events, formatEmoji, MessageFlags, MessageReaction, MessageReactionAddEventDetails, User } from "discord.js";
+import { channelMention, codeBlock, Colors, Events, formatEmoji, GuildBasedChannel, MessageFlags, MessageReaction, MessageReactionAddEventDetails, User } from "discord.js";
 import DiscordEvent from "../class/DiscordEvent";
 import { canAuthorBeStarred, emojiIsStarboardEmoji, ensureStarboardEntry, ensureVoter, getStarboardEntry, updateStarboardEntry, userHasStarred } from "../db/starboard";
 import { ensureGuild } from "../db/guilds";
@@ -11,6 +11,7 @@ const ReactionAddEvent: DiscordEvent = {
   name: Events.MessageReactionAdd,
   run: async (client, logger, reaction: MessageReaction, user: User, details: MessageReactionAddEventDetails) => {
     const dbGuild = ensureGuild(reaction.message.guildId);
+    if(constants.channels.starboard_excluded.includes((reaction.message.channel as GuildBasedChannel)?.parent.id) || constants.channels.starboard_excluded.includes((reaction.message.channel.id))) return;
     const message = await reaction.message.channel.messages.fetch(reaction.message.id);
     if(message && message?.partial) return;
     if(user.bot || message?.author?.bot) return;
