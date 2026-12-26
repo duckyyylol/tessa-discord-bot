@@ -1,9 +1,10 @@
-import { APIPartialEmoji, ApplicationCommandOptionType, codeBlock, formatEmoji, GuildEmoji, parseEmoji, PartialEmoji, PermissionFlagsBits, userMention } from "discord.js";
+import { APIPartialEmoji, ApplicationCommandOptionType, codeBlock, Colors, formatEmoji, GuildEmoji, parseEmoji, PartialEmoji, PermissionFlagsBits, userMention } from "discord.js";
 import { DiscordCommand } from "../class/DiscordCommand";
 import { addStarboardEmoji, blacklistUser, canAuthorBeStarred, emojiIsStarboardEmoji, getAllStarboardEmojis, removeStarboardEmoji, whitelistUser } from "../db/starboard";
-import { replyWithContent } from "../util";
+import { replyWithComponents, replyWithContent } from "../util";
 import { ensureGuild, updateGuild } from "../db/guilds";
 import emojiRegex from "emoji-regex";
+import { ContainerFactory } from "../class/ComponentFactory";
 
 const StarboardCommand: DiscordCommand = {
   enabled: true,
@@ -37,6 +38,11 @@ const StarboardCommand: DiscordCommand = {
           required: true
         },
       ]
+    },
+    {
+      name: "list_emojis",
+      description: "View the ist of valid starboard emojis",
+      type: ApplicationCommandOptionType.Subcommand,
     },
     {
       name: "threshold",
@@ -134,7 +140,7 @@ const StarboardCommand: DiscordCommand = {
 
         if(/[0-9]/gim.test(emoji)) {
           emojiData.id = emoji;
-        } else if(emojiRegex().test(emoji)) {
+        } else if(emojiRegex().test(emoji.split("")[0])) {
           emojiData.name = emoji;
         } else return await replyWithContent(interaction, `Emoji \`${emoji}\` could not be found.`, true);
 
@@ -144,6 +150,15 @@ const StarboardCommand: DiscordCommand = {
         let formattedEmoji = emojiData?.id ? formatEmoji(emojiData) : emojiData.name;
 
         await replyWithContent(interaction, `\`${emoji}\` (${formattedEmoji}) successfully removed from starboard emoji list.`, true);
+
+        break;
+      }
+
+      case "list_emojis": {
+        const emojis = getAllStarboardEmojis();
+        if(emojis.length <= 0) return await replyWithContent(interaction, `There are emojis on the starboard list.`, true);
+        const formattedStr = emojis.map(e => `- ${e?.id ? formatEmoji({...e, id: e.id}) : e.name}`);
+        await replyWithComponents(interaction, [new ContainerFactory().setAccentColor(Colors.Gold).addTextDisplay(`## Valid Starboard Emojis\n${formattedStr.join("\n")}\n### Copy-Paste List\n${codeBlock(formattedStr.join(" ").replaceAll("- ", ""))}`).build()], true);
 
         break;
       }
