@@ -7,7 +7,8 @@
     "test": "nodemon --exec NODE_ENV=development ts-node src/index.ts --ext ts",
     "build": "mv src/constants.prod.ts src/constants.ts && npx tsc",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "package": "git reset --hard && git pull origin main && npm i -G typescript && npm run build"
   },
   "keywords": [],
   "author": "duckyyylol",
